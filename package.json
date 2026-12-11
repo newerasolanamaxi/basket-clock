@@ -1,0 +1,10 @@
+{
+  "name": "basket-clock",
+  "version": "1.0.0",
+  "private": true,
+  "description": "What everyday things cost in SOL, from CoinGecko prices and Solana onchain facts",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  },
+  "license": "MIT"
+}
