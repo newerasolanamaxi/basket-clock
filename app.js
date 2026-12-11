@@ -224,8 +224,8 @@
         (tokenPct > 0.5 ? '<span class="legToken" style="width:' + tokenPct.toFixed(1) + '%">' + tokenSymbol + ' ' + fmtPct(s.token) + '</span>' : '') +
         (totalAbs === 0 ? '<span class="legEmpty" style="width:100%">nothing moved</span>' : '') +
       '</div>' +
-      '<div class="splitLegs">the thing ' + fmtPct(s.item) + ' · ' + tokenSymbol + ' ' + fmtPct(s.token) +
-      ' · together ' + fmtPct(s.total) + '</div>';
+      '<div class="splitLegs">the thing ' + fmtPct(s.item) + ' \u00b7 ' + tokenSymbol + ' ' + fmtPct(s.token) +
+      ' \u00b7 together ' + fmtPct(s.total) + '</div>';
     container.appendChild(row);
   }
 

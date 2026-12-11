@@ -1,1 +1,4 @@
 node_modules/
+scripts_capture.py
+scripts_pools.py
+scripts_pools2.py
