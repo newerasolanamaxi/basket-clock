@@ -35,11 +35,28 @@
     source: {},
     presetId: "phone",
     token: "SOL",
-    customUsd: 250
+    customUsd: 250,
+    inflight: {},
+    booted: false
   };
 
   function el(id) { return document.getElementById(id); }
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  function begin(kind, symbol) {
+    var key = kind + ":" + symbol;
+    state.inflight[key] = (state.inflight[key] || 0) + 1;
+  }
+  function finish(kind, symbol) {
+    var key = kind + ":" + symbol;
+    state.inflight[key] = Math.max(0, (state.inflight[key] || 1) - 1);
+  }
+  // True while a request for this panel is still out, including the stretch of
+  // boot before it has started, so no panel ever reads "unavailable" mid-flight.
+  function busy(kind, symbol) {
+    if (state.booted === false) return true;
+    return (state.inflight[kind + ":" + symbol] || 0) > 0;
+  }
 
   function fmtUsd(n) {
     if (n === null || !isFinite(n)) return "-";
@@ -93,6 +110,7 @@
       return;
     }
     var url = CG + "/coins/" + token.cg + "/market_chart?vs_currency=usd&days=365&interval=daily";
+    begin("prices", token.symbol);
     try {
       var data = await getJson(url);
       if (!data.prices || !data.prices.length) throw new Error("empty");
@@ -106,6 +124,8 @@
       } else {
         state.source[token.symbol] = "missing";
       }
+    } finally {
+      finish("prices", token.symbol);
     }
   }
 
@@ -113,6 +133,7 @@
     if (!token.mint) return;
     var tokenUrl = GT + "/networks/solana/tokens/" + token.mint;
     var poolsUrl = GT + "/networks/solana/tokens/" + token.mint + "/pools?page=1";
+    begin("onchain", token.symbol);
     try {
       var t = (await getJson(tokenUrl)).data.attributes;
       state.onchain[token.symbol] = {
@@ -149,12 +170,15 @@
           state: "snapshot"
         };
       }
+    } finally {
+      finish("onchain", token.symbol);
     }
   }
 
   async function loadMint(token) {
     if (!token.mint) return;
     var body = { jsonrpc: "2.0", id: 1, method: "getAccountInfo", params: [token.mint, { encoding: "jsonParsed" }] };
+    begin("onchain", token.symbol);
     try {
       var r = await getJson(RPC, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       var value = r.result && r.result.value;
@@ -172,6 +196,8 @@
           mintAuthority: s.mint_authority, freezeAuthority: s.freeze_authority, mintState: "snapshot"
         });
       }
+    } finally {
+      finish("onchain", token.symbol);
     }
   }
 
@@ -237,7 +263,12 @@
     el("presetNote").textContent = preset ? preset.note : "";
 
     if (!prices || !prices.length) {
-      el("headlineAmount").textContent = "no price data";
+      var pricesLoading = busy("prices", state.token);
+      el("headlineAmount").textContent = pricesLoading ? "loading price series..." : "no price data";
+      el("headlineSub").textContent = pricesLoading
+        ? "CoinGecko market_chart is still answering. This panel fills in when it does."
+        : "The live call and the bundled snapshot both came back empty for " + token.symbol + ".";
+      renderOnchain();
       return;
     }
 
@@ -282,6 +313,12 @@
       el("sparkNote").textContent = "Cost of this basket in " + token.symbol + ", one point per day, cheapest day marked.";
     }
 
+    renderOnchain();
+    renderReceipts(now, tokNow, usdNow, amountNow, items, token);
+  }
+
+  function renderOnchain() {
+    var token = TOKENS.filter(function (t) { return t.symbol === state.token; })[0];
     var oc = state.onchain[state.token] || {};
     var pool = state.pools[state.token] && state.pools[state.token].pools[0];
     var rows = [];
@@ -300,12 +337,15 @@
       rows.push(["Pool depth", fmtUsd(pool.reserve)]);
       if (pool.vol24) rows.push(["Pool volume 24h", fmtUsd(pool.vol24)]);
     }
-    if (!rows.length) rows.push(["Onchain facts", "unavailable"]);
+    if (!rows.length) {
+      rows.push(["Onchain facts", busy("onchain", state.token)
+        ? "loading from Solana RPC and GeckoTerminal..."
+        : token.mint ? "unavailable: the live calls and the bundled snapshot both came back empty"
+        : "not read for " + token.symbol + " (pegged at $1, no mint lookup)"]);
+    }
     el("onchainRows").innerHTML = rows.map(function (r) {
       return '<span class="k">' + r[0] + '</span><span class="v">' + r[1] + "</span>";
     }).join("");
-
-    renderReceipts(now, tokNow, usdNow, amountNow, items, token);
   }
 
   function renderReceipts(now, tokNow, usdNow, amountNow, items, token) {
@@ -313,7 +353,8 @@
     function push(label, value, source, url, status) {
       rows.push({ label: label, value: value, source: source, url: url, status: status });
     }
-    var priceState = state.source[state.token] === "live" ? "live" : "snapshot";
+    var priceState = state.source[state.token] === "live" ? "live"
+      : busy("prices", state.token) ? "loading" : "snapshot";
     var cgUrl = CG + "/coins/" + (token.cg || "solana") + "/market_chart?vs_currency=usd&days=365&interval=daily";
 
     push("Basket in US dollars", fmtUsd(usdNow), "preset prices" + (state.presetId === "bag" ? " + CoinGecko JUP history" : ""), "", "input");
@@ -326,9 +367,11 @@
     var pool = state.pools[state.token] && state.pools[state.token].pools[0];
     if (token.mint) {
       push("Mint decimals and supply", oc.mintDecimals !== undefined ? oc.mintDecimals + " decimals" : "-",
-        "Solana RPC getAccountInfo (jsonParsed)", RPC, oc.mintState || "snapshot");
+        "Solana RPC getAccountInfo (jsonParsed)", RPC,
+        oc.mintState || (busy("onchain", state.token) ? "loading" : "snapshot"));
       push("Pool depth", pool ? fmtUsd(pool.reserve) : "-", "GeckoTerminal onchain pools",
-        GT + "/networks/solana/tokens/" + token.mint + "/pools?page=1", (state.pools[state.token] || {}).state || "snapshot");
+        GT + "/networks/solana/tokens/" + token.mint + "/pools?page=1",
+        (state.pools[state.token] || {}).state || (busy("onchain", state.token) ? "loading" : "snapshot"));
     }
 
     var tbody = el("receipts").querySelector("tbody");
@@ -336,6 +379,7 @@
       var pill = r.status === "live" ? '<span class="pill live">live</span>' :
         r.status === "snapshot" ? '<span class="pill snap">snapshot</span>' :
         '<span class="pill">' + r.status + "</span>";
+      if (r.status === "loading") pill = '<span class="pill">loading</span>';
       var src = r.url ? '<a href="' + r.url + '" target="_blank" rel="noopener">' + r.source + "</a>" : r.source;
       return "<tr><td>" + r.label + '</td><td class="num">' + r.value + "</td><td>" + src + "</td><td>" + pill + "</td></tr>";
     }).join("");
@@ -391,16 +435,22 @@
 
     el("customField").hidden = true;
     el("headlineAmount").textContent = "loading";
+    render();
     await loadSnapshot();
     await loadHistory(TOKENS[0]);
     render();
     await loadHistory(TOKENS[1]);
+    render();
     await sleep(1200);
     await loadOnchain(TOKENS[0]);
+    render();
     await sleep(1200);
     await loadOnchain(TOKENS[1]);
+    render();
     await loadMint(TOKENS[0]);
+    render();
     await loadMint(TOKENS[1]);
+    state.booted = true;
     render();
   }
 
