@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Basket Clock - what everyday things cost in SOL</title>
+<meta name="description" content="Pick something you actually buy and see what it costs in SOL today, 30 days ago and a year ago, which day in the last 90 was cheapest, and how much of the change was the thing versus the token." />
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <h1>Basket Clock</h1>
+    <p class="tagline">What everyday things cost in SOL. Pick something you actually buy.</p>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="panel controls" aria-label="What are you pricing">
+    <div class="row">
+      <label class="field">
+        <span class="label">The thing</span>
+        <select id="preset"></select>
+      </label>
+      <label class="field">
+        <span class="label">Price it in</span>
+        <select id="token"></select>
+      </label>
+      <label class="field" id="customField" hidden>
+        <span class="label">Amount in US dollars</span>
+        <input id="customUsd" type="number" min="1" step="1" value="250" inputmode="decimal" />
+      </label>
+    </div>
+    <p class="hint" id="presetNote"></p>
+  </section>
+
+  <section class="panel headline" aria-live="polite">
+    <p class="kicker">Today</p>
+    <p class="big" id="headlineAmount">-</p>
+    <p class="sub" id="headlineSub">-</p>
+    <div class="compare">
+      <div class="compareItem">
+        <span class="compareLabel">30 days ago</span>
+        <span class="compareValue" id="cmp30">-</span>
+        <span class="compareDelta" id="cmp30d">-</span>
+      </div>
+      <div class="compareItem">
+        <span class="compareLabel">1 year ago</span>
+        <span class="compareValue" id="cmp365">-</span>
+        <span class="compareDelta" id="cmp365d">-</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel split" aria-label="What moved">
+    <h2>What moved</h2>
+    <p class="hint">The price in tokens changes for two reasons: the thing's own dollar price, and the token's dollar price. The two legs multiply out to the total, with nothing left over.</p>
+    <div id="splitRows"></div>
+  </section>
+
+  <section class="panel cheapest" aria-label="Cheapest day">
+    <h2>Cheapest day in the last 90</h2>
+    <p class="big small" id="cheapestAmount">-</p>
+    <p class="sub" id="cheapestSub">-</p>
+    <svg id="spark" class="spark" viewBox="0 0 600 140" role="img" aria-label="Cost of this basket in tokens over the last 90 days"></svg>
+    <p class="hint" id="sparkNote"></p>
+  </section>
+
+  <section class="panel onchain" aria-label="Solana onchain">
+    <h2>Onchain</h2>
+    <p class="hint">The mint facts come from Solana RPC and the pool depth from GeckoTerminal's onchain API, not from a price feed. Both are read straight from the browser.</p>
+    <div id="onchainRows" class="kv"></div>
+  </section>
+
+  <section class="panel receipts" aria-label="Receipts">
+    <h2>Receipts</h2>
+    <p class="hint">Every number above, the endpoint it came from, and whether it was fetched now or read from the bundled snapshot.</p>
+    <table id="receipts">
+      <thead><tr><th>Number</th><th>Value</th><th>Source</th><th>State</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <p class="hint" id="dataState"></p>
+  </section>
+</main>
+
+<footer class="wrap foot">
+  <p>Static page. No wallet, no key, no account. Prices are indicative, not a quote.</p>
+  <p id="built"></p>
+</footer>
+
+<script src="engine.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
